@@ -4,8 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       region:
-        description: "Country or region as Geofabrik names it (e.g. nepal, peru, karnataka, bayern)"
+        description: "Continent/country path, e.g. asia/nepal, south-america/peru, europe/liechtenstein, asia/india/karnataka"
         required: true
+      pbf_url:
+        description: "Optional: a direct .osm.pbf link to use instead"
+        required: false
 
 permissions:
   contents: write
@@ -23,12 +26,20 @@ jobs:
       - name: Download extract
         env:
           REGION: ${{ inputs.region }}
+          PBF_URL: ${{ inputs.pbf_url }}
         run: |
-          curl -4 -fsSL --retry 5 https://download.geofabrik.de/index-v1-nogeom.json -o index.json
-          read NAME URL < <(python tools/mapbuild/build_pack.py "$REGION" out --resolve index.json)
-          echo "Region $NAME from $URL"
-          curl -4 -fSL --retry 5 "$URL" -o extract.osm.pbf
+          R="${REGION#/}"; R="${R%/}"
+          for URL in "$PBF_URL" \
+                     "https://download.geofabrik.de/${R}-latest.osm.pbf" \
+                     "https://download.openstreetmap.fr/extracts/${R}-latest.osm.pbf"; do
+            [ -z "$URL" ] && continue
+            echo "Trying $URL"
+            if curl -4 -fSL --retry 3 --connect-timeout 20 "$URL" -o extract.osm.pbf; then OK=1; break; fi
+          done
+          [ -n "$OK" ] || { echo "::error::No extract found for '$R'. Check the path on download.geofabrik.de, or pass pbf_url."; exit 1; }
+          NAME=$(basename "$R")
           echo "PACK_NAME=$NAME" >> "$GITHUB_ENV"
+          ls -la extract.osm.pbf
       - name: Build
         run: python tools/mapbuild/build_pack.py extract.osm.pbf out/ --name "$PACK_NAME"
       - name: Publish to the 'maps' release
@@ -36,5 +47,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view maps >/dev/null 2>&1 || gh release create maps --title "Offline map packs" \
-            --notes "Map packs for Explorer-Dex. In the app: SELECT > DOWNLOAD A MAP, or import the .zip."
+            --notes "Map packs for Explorer-Dex. In the app: SELECT > DOWNLOAD A MAP (type the last part, e.g. nepal), or import the .zip."
           gh release upload maps out/*.zip --clobber
