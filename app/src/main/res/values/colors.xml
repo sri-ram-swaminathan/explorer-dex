@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="shell">#C8232C</color>
+    <color name="lcd">#9BBC0F</color>
+    <color name="ink">#0F380F</color>
+</resources>

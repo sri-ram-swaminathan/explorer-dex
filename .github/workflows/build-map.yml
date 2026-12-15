@@ -1,0 +1,31 @@
+name: Build map pack
+
+on:
+  workflow_dispatch:
+    inputs:
+      region:
+        description: "Country or region as Geofabrik names it (e.g. nepal, peru, karnataka, bayern)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install osmium numpy scipy
+      - name: Build
+        run: python tools/mapbuild/build_pack.py --geofabrik "${{ inputs.region }}" out/
+      - name: Publish to the 'maps' release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view maps >/dev/null 2>&1 || gh release create maps --title "Offline map packs" \
+            --notes "Map packs for Explorer-Dex. In the app: SELECT > DOWNLOAD A MAP, or import the .zip."
+          gh release upload maps out/*.zip --clobber
