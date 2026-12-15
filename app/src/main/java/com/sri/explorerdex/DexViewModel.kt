@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.BatteryManager
+import android.provider.OpenableColumns
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.view.LifecycleCameraController
@@ -100,12 +101,14 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
     private var backScreen = Screen.HOME
     private var job: Job? = null
     private var downloading = false
+    var pick by mutableIntStateOf(ModelStore.OPTIONS.indexOf(models.selected))
+    val brainLabel get() = models.selected.label
     private val held = mutableMapOf<Btn, Long>()
     private var lastReroute = 0L
 
     companion object {
-        const val SETUP_TEXT = "Your Dex needs its brain: Gemma 4 (2.6 GB, one-time download on Wi-Fi).\n\n" +
-            "A  download now\nB  import the file from this phone\nX  enter a Hugging Face token (only if the download is refused)"
+        const val SETUP_TEXT = "Pick a brain with the D-pad, then A to download it (one time, on Wi-Fi). " +
+            "Every option can see, hear and translate; bigger ones answer better but slower."
         const val DEFAULT_MAP_URL = "https://github.com/sri-ram-swaminathan/explorer-dex/releases/download/maps/{region}.zip"
     }
 
@@ -125,22 +128,25 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
         .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
 
     // ============================================================ model setup
+    /** Download (or just switch to, if already on the phone) the brain at [pick]. */
     fun startDownload() {
         if (downloading) return
+        val o = ModelStore.OPTIONS[pick]
+        if (models.has(o)) { models.selected = o; viewModelScope.launch { loadModel() }; return }
         downloading = true
-        models.startDownload(hfToken)
+        models.startDownload(o, hfToken)
         viewModelScope.launch {
             while (true) {
                 delay(1000)
                 val (frac, failed, done) = models.progress()
                 setupProgress = frac
-                setupMsg = "Downloading the brain… ${(frac * 100).toInt()}%\nKeep the app open and stay on Wi-Fi."
+                setupMsg = "Downloading ${o.label} (${o.gb} GB)… ${(frac * 100).toInt()}%\nKeep the app open and stay on Wi-Fi."
                 if (failed) {
                     setupMsg = "Download failed. If Hugging Face asks for a licence, accept it on huggingface.co, " +
                         "press X to enter your token, then A again. Or press B to import the file."
                     setupProgress = -1f; downloading = false; return@launch
                 }
-                if (done) { downloading = false; loadModel(); return@launch }
+                if (done) { downloading = false; models.selected = o; loadModel(); return@launch }
             }
         }
     }
@@ -148,9 +154,13 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
     fun importModel(uri: Uri) = viewModelScope.launch {
         try {
             setupMsg = "Copying the brain into the app…"
-            withContext(Dispatchers.IO) {
-                models.importFrom(uri) { setupMsg = "Copying the brain… ${it / 1_000_000} MB" }
+            val name = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            val o = withContext(Dispatchers.IO) {
+                models.importFrom(uri, name) { setupMsg = "Copying the brain… ${it / 1_000_000} MB" }
             }
+            models.selected = o
+            pick = ModelStore.OPTIONS.indexOf(o)
             loadModel()
         } catch (t: Throwable) { setupMsg = "Import failed: ${t.message}" }
     }
@@ -162,10 +172,12 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
         try {
             gemma.load(models.file)
             modelReady = true
+            withContext(Dispatchers.IO) { models.deleteOthers() } // keep only the brain in use
             screen = Screen.HOME
             beep(ToneGenerator.TONE_PROP_ACK)
         } catch (t: Throwable) {
-            setupMsg = "Could not start the brain: ${t.message}\n\nB  import the model file again"
+            setupMsg = "Could not start ${models.selected.label}: ${t.message}\n\n" +
+                "Try STANDARD (it also runs without a GPU), or B to import the file again."
         }
     }
 
@@ -177,6 +189,9 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
                 Btn.A -> startDownload()
                 Btn.B -> events.tryEmit(UiEvent.PICK_MODEL)
                 Btn.X -> dialog = DexDialog("Hugging Face token", "hf_…", hfToken) { hfToken = it.trim(); save() }
+                Btn.UP -> if (!downloading) pick = (pick - 1 + ModelStore.OPTIONS.size) % ModelStore.OPTIONS.size
+                Btn.DOWN -> if (!downloading) pick = (pick + 1) % ModelStore.OPTIONS.size
+                Btn.SELECT -> if (modelReady && !downloading) { pick = ModelStore.OPTIONS.indexOf(models.selected); screen = Screen.HOME }
                 else -> {}
             }
             return
@@ -434,7 +449,9 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
                 }
             },
             MenuItem(if (nav != null) "STOP NAVIGATION" else "NO ACTIVE ROUTE") { if (it == Btn.A) stopNavigation() },
-            MenuItem("BRAIN: GEMMA 4 E2B ($engineMode)") {},
+            MenuItem("BRAIN: GEMMA 4 ${models.selected.label} ($engineMode)  A: CHANGE") {
+                if (it == Btn.A) { pick = ModelStore.OPTIONS.indexOf(models.selected); setupMsg = SETUP_TEXT; setupProgress = -1f; screen = Screen.SETUP }
+            },
             MenuItem("CLOSE MENU") { if (it == Btn.A) screen = backScreen },
         )
     }

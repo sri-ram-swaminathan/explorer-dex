@@ -59,6 +59,7 @@ import com.sri.explorerdex.DexViewModel
 import com.sri.explorerdex.Phase
 import com.sri.explorerdex.Screen
 import com.sri.explorerdex.ai.Langs
+import com.sri.explorerdex.setup.ModelStore
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -109,7 +110,7 @@ private fun TopLid(vm: DexViewModel, camera: LifecycleCameraController, modifier
             Spacer(Modifier.width(8.dp))
             Text("EXPLORER-DEX", style = Dex.pixel(9, Color(0xFFB9B9C6)))
             Spacer(Modifier.weight(1f))
-            Text("GEMMA ${vm.engineMode}", style = Dex.pixel(7, Color(0xFF7D7D8C)))
+            Text("${vm.brainLabel} ${vm.engineMode}", style = Dex.pixel(7, Color(0xFF7D7D8C)))
         }
         Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).background(Dex.Lcd)
@@ -154,19 +155,38 @@ private fun LcdButton(label: String, onClick: () -> Unit) {
 @Composable
 private fun SetupView(vm: DexViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Text("INSERT BRAIN", style = Dex.pixel(14))
-        Spacer(Modifier.height(8.dp))
-        Text(vm.setupMsg, style = Dex.term(22))
+        Text("CHOOSE A BRAIN", style = Dex.pixel(12))
+        Spacer(Modifier.height(6.dp))
+        ModelStore.OPTIONS.forEachIndexed { i, o ->
+            val sel = i == vm.pick
+            val have = vm.models.has(o)
+            Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)
+                .background(if (sel) Dex.LcdDark else Color.Transparent)
+                .clickable { vm.pick = i }
+                .padding(horizontal = 6.dp, vertical = 5.dp)) {
+                val ink = if (sel) Dex.Lcd else Dex.Ink
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (sel) "▶ " else "  ", style = Dex.pixel(8, ink))
+                    Text(o.label, style = Dex.pixel(9, ink), modifier = Modifier.width(78.dp))
+                    Text("${o.gb} GB" + if (have) "  ✓ ON PHONE" else "", style = Dex.pixel(7, ink))
+                }
+                if (sel) Text(o.note, style = Dex.term(19, ink))
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(vm.setupMsg, style = Dex.term(20))
         if (vm.setupProgress >= 0f) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Box(Modifier.fillMaxWidth().height(14.dp).border(2.dp, Dex.Ink)) {
                 Box(Modifier.fillMaxWidth(vm.setupProgress.coerceIn(0f, 1f)).fillMaxSize().background(Dex.LcdDark))
             }
         }
-        Spacer(Modifier.height(10.dp))
-        LcdButton("A  DOWNLOAD (2.6 GB)") { vm.press(Btn.A) }
-        LcdButton("B  IMPORT FILE") { vm.press(Btn.B) }
-        LcdButton("X  HUGGING FACE TOKEN") { vm.press(Btn.X) }
+        Spacer(Modifier.height(8.dp))
+        val chosen = ModelStore.OPTIONS[vm.pick]
+        LcdButton(if (vm.models.has(chosen)) "A  USE ${chosen.label}" else "A  DOWNLOAD ${chosen.label} (${chosen.gb} GB)") { vm.press(Btn.A) }
+        LcdButton("B  IMPORT A .LITERTLM FILE") { vm.press(Btn.B) }
+        LcdButton("X  HUGGING FACE TOKEN (IF REFUSED)") { vm.press(Btn.X) }
+        if (vm.modelReady) LcdButton("SELECT  BACK") { vm.press(Btn.SELECT) }
     }
 }
 
