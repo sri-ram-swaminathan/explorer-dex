@@ -71,7 +71,7 @@ class Gemma(private val cacheDir: String) {
             val conv = e.createConversation(ConversationConfig(
                 systemInstruction = Contents.of(system), tools = tools, maxOutputToken = maxTokens))
             try {
-                conv.sendMessageStream(Contents.of(parts)).collect { emit(it.toString()) }
+                conv.sendMessageAsync(Contents.of(parts)).collect { emit(it.toString()) }
             } finally {
                 conv.close()
             }
