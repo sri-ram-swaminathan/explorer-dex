@@ -20,7 +20,7 @@ Everything runs on the phone: **Gemma 4 E2B** through Google's **LiteRT-LM** run
 1. Download `ExplorerDex.apk` from the **Releases** page (release "Explorer-Dex app") and open it on the phone, allowing installs from that source.
 2. First launch: press **A** to download the brain (Gemma 4 E2B, ~2.6 GB, once, on Wi-Fi). If Hugging Face refuses (licence gate), accept the Gemma licence on huggingface.co, create a read token, press **X** to enter it, then **A** again. Or download the file on a computer and press **B** to import it, or `adb push gemma-4-E2B-it.litertlm /sdcard/Android/data/com.sri.explorerdex/files/`.
 3. **Voices:** SELECT → VOICES → install the offline voice data for every language he'll need (needs internet once). Gemma *understands* 140+ languages without anything installed; voices are only for *speaking* them.
-4. **Maps:** run the **Build map pack** action (Actions tab → Build map pack → region, e.g. `nepal`). It publishes `nepal.zip` to the `maps` release. Then in the app: SELECT → DOWNLOAD A MAP → `nepal`. If the repo is private, the app can't fetch it directly: download the zip from the release yourself and use SELECT → IMPORT A MAP FILE.
+4. **Maps:** run the **Build map pack** action (Actions tab → Build map pack → Run workflow) with the region's path as Geofabrik names it, e.g. `asia/nepal`, `south-america/peru`, `asia/india/karnataka`. It publishes `nepal.zip` to the `maps` release (a country takes minutes to an hour). Then in the app: SELECT → DOWNLOAD A MAP → `nepal`. Or download the zip yourself and use SELECT → IMPORT A MAP FILE.
 
 Phone requirements: Android 12+, 64-bit, **8 GB RAM recommended** (the model uses ~2 GB while running). Pixel 7/8 and recent Samsungs run it on the GPU.
 
