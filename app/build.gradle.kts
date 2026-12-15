@@ -45,7 +45,7 @@ android {
 
 dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-android:latest.release")
-    implementation("org.jetbrains.kotlin:kotlin-reflect:2.2.0")
+    implementation("org.jetbrains.kotlin:kotlin-reflect:2.4.0")
 
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui")
