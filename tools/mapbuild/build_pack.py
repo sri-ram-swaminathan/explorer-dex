@@ -194,9 +194,12 @@ def zip_pack(folder: Path, zip_path: Path):
             z.write(f, f.name)
 
 
-def geofabrik_lookup(region: str):
-    with urllib.request.urlopen(GEOFABRIK_INDEX, timeout=60) as r:
-        feats = [f["properties"] for f in json.load(r)["features"]]
+def geofabrik_lookup(region: str, index_file: str | None = None):
+    if index_file:
+        feats = [f["properties"] for f in json.loads(Path(index_file).read_text())["features"]]
+    else:
+        with urllib.request.urlopen(GEOFABRIK_INDEX, timeout=60) as r:
+            feats = [f["properties"] for f in json.load(r)["features"]]
     q = region.strip().lower().replace(" ", "-")
     for test in (lambda p: p["id"] == q or p["name"].lower() == region.lower(),
                  lambda p: p["id"].startswith(q) or p["name"].lower().startswith(region.lower())):
@@ -212,7 +215,13 @@ if __name__ == "__main__":
     ap.add_argument("out", help="output folder for the zip")
     ap.add_argument("--geofabrik", action="store_true")
     ap.add_argument("--name")
+    ap.add_argument("--resolve", metavar="INDEX_JSON",
+                    help="only print '<name> <pbf url>' for the region in src, using a downloaded Geofabrik index")
     a = ap.parse_args()
+    if a.resolve:
+        rid, url = geofabrik_lookup(a.src, a.resolve)
+        print(rid.split("/")[-1], url)
+        raise SystemExit(0)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:

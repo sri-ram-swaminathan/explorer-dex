@@ -20,8 +20,17 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install osmium numpy scipy
+      - name: Download extract
+        env:
+          REGION: ${{ inputs.region }}
+        run: |
+          curl -4 -fsSL --retry 5 https://download.geofabrik.de/index-v1-nogeom.json -o index.json
+          read NAME URL < <(python tools/mapbuild/build_pack.py "$REGION" out --resolve index.json)
+          echo "Region $NAME from $URL"
+          curl -4 -fSL --retry 5 "$URL" -o extract.osm.pbf
+          echo "PACK_NAME=$NAME" >> "$GITHUB_ENV"
       - name: Build
-        run: python tools/mapbuild/build_pack.py --geofabrik "${{ inputs.region }}" out/
+        run: python tools/mapbuild/build_pack.py extract.osm.pbf out/ --name "$PACK_NAME"
       - name: Publish to the 'maps' release
         env:
           GH_TOKEN: ${{ github.token }}
