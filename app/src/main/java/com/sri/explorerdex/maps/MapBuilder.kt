@@ -86,7 +86,7 @@ class MapBuilder(private val work: File) {
         val poisJson = File(out, "pois.json")
         status("Downloading roads and paths…")
         overpass("[out:json][timeout:600][maxsize:1000000000];" +
-            "(way[highway]($bb);way[waterway~\"^(river|stream|canal)$\"]($bb););out tags geom qt;", roadsJson) {
+            "(way[highway]($bb);way[waterway~\"^(river|stream|canal)$\"]($bb););out geom qt;", roadsJson) {
             status("Downloading roads and paths… ${it / 1_000_000} MB")
         }
         status("Downloading places…")
@@ -178,7 +178,8 @@ class MapBuilder(private val work: File) {
 
     private fun overpass(query: String, dest: File, onBytes: (Long) -> Unit) {
         var last: Exception? = null
-        for (server in OVERPASS) {
+        for (attempt in 0 until 2) for (server in OVERPASS) {
+            if (attempt > 0) Thread.sleep(15_000) // servers are often briefly busy
             try {
                 val c = open(server, query)
                 if (c.responseCode !in 200..299) { last = IOException("map server busy (HTTP ${c.responseCode})"); continue }
@@ -187,6 +188,8 @@ class MapBuilder(private val work: File) {
                     val buf = ByteArray(1 shl 16)
                     while (true) { val r = inp.read(buf); if (r < 0) break; o.write(buf, 0, r); total += r; onBytes(total) }
                 } }
+                val head = dest.bufferedReader().use { r -> CharArray(1).also { r.read(it) }[0] }
+                if (head != '{') { last = IOException("map server sent an error page"); continue }
                 if (dest.tail().contains("runtime error")) { // Overpass reports timeouts/too-big inside a 200 reply
                     last = IOException("map server could not finish (busy or area too big)"); continue
                 }

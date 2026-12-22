@@ -19,7 +19,7 @@ bb = f"{la-dla},{lo-dlo},{la+dla},{lo+dlo}"
 print("place:", hit.get("name"), "half km:", round(half, 1), "bbox:", bb)
 
 roads_q = (f'[out:json][timeout:600][maxsize:1000000000];(way[highway]({bb});'
-           f'way[waterway~"^(river|stream|canal)$"]({bb}););out tags geom qt;')
+           f'way[waterway~"^(river|stream|canal)$"]({bb}););out geom qt;')
 pois_q = f'[out:json][timeout:600];nwr[name][~"^({KEYS})$"~"."]({bb});out tags center qt;'
 SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
            "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
