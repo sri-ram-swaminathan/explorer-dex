@@ -322,7 +322,8 @@ class MapBuilder(private val work: File) {
             val bytes = 16L + 4L * (3 * n + (n + 1) + 3 * o)
             java.io.RandomAccessFile(f, "rw").use { raf ->
                 raf.setLength(bytes)
-                val b = raf.channel.map(java.nio.channels.FileChannel.MapMode.READ_WRITE, 0, bytes).order(ByteOrder.LITTLE_ENDIAN)
+                val mapped = raf.channel.map(java.nio.channels.FileChannel.MapMode.READ_WRITE, 0, bytes)
+                val b = mapped.duplicate().order(ByteOrder.LITTLE_ENDIAN)
                 b.put("DEXG".toByteArray()); b.putInt(1); b.putInt(n); b.putInt(o)
                 for (i in 0 until n) b.putFloat(lat[i])
                 for (i in 0 until n) b.putFloat(lon[i])
@@ -331,7 +332,8 @@ class MapBuilder(private val work: File) {
                 for (i in 0 until o) b.putInt(dst[i])
                 for (i in 0 until o) b.putFloat(w[i])
                 for (i in 0 until o) b.putInt(nm[i])
-                b.force()
+                mapped.force()
+                Unit
             }
             return n to o
         }

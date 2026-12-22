@@ -21,9 +21,22 @@ print("place:", hit.get("name"), "half km:", round(half, 1), "bbox:", bb)
 roads_q = (f'[out:json][timeout:600][maxsize:1000000000];(way[highway]({bb});'
            f'way[waterway~"^(river|stream|canal)$"]({bb}););out tags geom qt;')
 pois_q = f'[out:json][timeout:600];nwr[name][~"^({KEYS})$"~"."]({bb});out tags center qt;'
-url = "https://overpass-api.de/api/interpreter"
-roads = json.loads(get(url, ("data=" + urllib.parse.quote(roads_q)).encode()))
-pois = json.loads(get(url, ("data=" + urllib.parse.quote(pois_q)).encode()))
+SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+           "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
+
+def overpass(query):  # same server order as the app
+    for attempt in range(2):
+        for url in SERVERS:
+            try:
+                out = json.loads(get(url, ("data=" + urllib.parse.quote(query)).encode()))
+                print("  served by", url)
+                return out
+            except Exception as ex:
+                print("  ", url, "->", ex)
+    raise SystemExit("all Overpass servers failed")
+
+roads = overpass(roads_q)
+pois = overpass(pois_q)
 ways = roads["elements"]
 assert ways, "no roads"
 ok = sum(1 for x in ways if len(x.get("nodes", [])) == len(x.get("geometry", [])) and "tags" in x)
