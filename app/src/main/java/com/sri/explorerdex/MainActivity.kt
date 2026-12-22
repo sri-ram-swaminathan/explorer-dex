@@ -23,9 +23,6 @@ class MainActivity : ComponentActivity() {
     private val pickModel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { vm.importModel(it) }
     }
-    private val pickMap = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { vm.importMap(it) }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,7 +37,6 @@ class MainActivity : ComponentActivity() {
             vm.events.collect {
                 when (it) {
                     UiEvent.PICK_MODEL -> pickModel.launch(arrayOf("*/*"))
-                    UiEvent.PICK_MAP -> pickMap.launch(arrayOf("application/zip", "*/*"))
                 }
             }
         }

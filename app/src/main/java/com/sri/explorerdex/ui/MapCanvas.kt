@@ -104,7 +104,7 @@ fun MapView(vm: DexViewModel) {
                     .border(2.dp, Dex.Ink).padding(5.dp))
         }
         if (vm.maps.packs.isEmpty()) {
-            Text("NO MAP INSTALLED.\nSELECT > DOWNLOAD A MAP", style = Dex.pixel(8),
+            Text("NO MAP FOR THIS AREA.\nSELECT > ADD A MAP (ON WI-FI)", style = Dex.pixel(8),
                 modifier = Modifier.align(Alignment.Center).background(Dex.Lcd).border(2.dp, Dex.Ink).padding(8.dp))
         }
     }

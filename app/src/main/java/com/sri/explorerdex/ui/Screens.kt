@@ -197,7 +197,7 @@ private fun HomeView(vm: DexViewModel) {
         Spacer(Modifier.height(10.dp))
         val rows = listOf(
             "HOLD A" to "ask me anything",
-            "HOLD B" to "point the camera & ask",
+            "B" to "open the camera, A to snap",
             "HOLD X" to "they speak - I translate",
             "HOLD Y" to "you speak - I say it in theirs",
             "START" to "offline map",
@@ -223,9 +223,18 @@ private fun Viewfinder(vm: DexViewModel, camera: LifecycleCameraController) {
     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp))) {
         AndroidView(factory = { c -> PreviewView(c).apply { controller = camera; scaleType = PreviewView.ScaleType.FILL_CENTER } },
             modifier = Modifier.fillMaxSize())
-        Text("● REC  RELEASE B TO ASK", style = Dex.pixel(8, Color.White),
+        val rec = vm.phase == Phase.LISTENING
+        Text(if (rec) "● REC  ASK, THEN LET GO" else "LIVE VIEW", style = Dex.pixel(8, Color.White),
             modifier = Modifier.align(Alignment.TopStart).background(Color.Black.copy(alpha = 0.5f)).padding(5.dp))
-        MicMeter(vm, Modifier.align(Alignment.BottomCenter).padding(8.dp))
+        if (rec) MicMeter(vm, Modifier.align(Alignment.TopCenter).padding(top = 30.dp))
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f))
+            .padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            Text("✕ CLOSE", style = Dex.pixel(8, Color.White),
+                modifier = Modifier.border(2.dp, Color.White, RoundedCornerShape(4.dp)).dexButton(vm, Btn.B) {}.padding(8.dp))
+            Box(Modifier.size(58.dp).border(4.dp, Color.White, CircleShape).padding(5.dp)
+                .background(if (rec) Dex.A else Color.White, CircleShape).dexButton(vm, Btn.A) {})
+            Text("TAP: WHAT IS IT?\nHOLD: ASK ABOUT IT", style = Dex.pixel(6, Color.White))
+        }
     }
 }
 

@@ -2,6 +2,8 @@ package com.sri.explorerdex
 
 import android.app.Application
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.graphics.Bitmap
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -31,6 +33,7 @@ import com.sri.explorerdex.io.Photos
 import com.sri.explorerdex.io.Recorder
 import com.sri.explorerdex.io.Speaker
 import com.sri.explorerdex.maps.Geo
+import com.sri.explorerdex.maps.MapBuilder
 import com.sri.explorerdex.maps.MapStore
 import com.sri.explorerdex.maps.Place
 import com.sri.explorerdex.maps.Route
@@ -50,7 +53,7 @@ import kotlin.math.cos
 enum class Screen { SETUP, HOME, VIEWFINDER, ANSWER, TRANSLATE, MAP, MENU }
 enum class Phase { IDLE, LISTENING, THINKING, ERROR }
 enum class Btn { A, B, X, Y, UP, DOWN, LEFT, RIGHT, START, SELECT }
-enum class UiEvent { PICK_MODEL, PICK_MAP }
+enum class UiEvent { PICK_MODEL }
 data class DexDialog(val title: String, val hint: String, val initial: String = "", val onOk: (String) -> Unit)
 data class MenuItem(val label: String, val act: (Btn) -> Unit)
 
@@ -95,7 +98,6 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
     val engineMode get() = gemma.mode
 
     private var hfToken = prefs.getString("hf", "")!!
-    var mapUrl: String = prefs.getString("mapUrl", DEFAULT_MAP_URL)!!
         private set
     private var prevAnswer = ""
     private var backScreen = Screen.HOME
@@ -109,7 +111,6 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
     companion object {
         const val SETUP_TEXT = "Pick a brain with the D-pad, then A to download it (one time, on Wi-Fi). " +
             "Every option can see, hear and translate; bigger ones answer better but slower."
-        const val DEFAULT_MAP_URL = "https://github.com/sri-ram-swaminathan/explorer-dex/releases/download/maps/{region}.zip"
     }
 
     init {
@@ -120,7 +121,7 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
     fun onPermissionsGranted() = locator.start()
 
     private fun save() = prefs.edit().putString("home", home).putString("target", target)
-        .putBoolean("maps", mapsOn).putString("hf", hfToken).putString("mapUrl", mapUrl).apply()
+        .putBoolean("maps", mapsOn).putString("hf", hfToken).apply()
 
     fun beep(freq: Int = ToneGenerator.TONE_PROP_BEEP) { tone?.startTone(freq, 60) }
 
@@ -199,6 +200,15 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
         if (b !in listOf(Btn.A, Btn.B, Btn.X, Btn.Y) || screen == Screen.MENU) return
         if (phase == Phase.THINKING) return
         speaker.stop()
+        if (screen == Screen.VIEWFINDER) { // live view is open: A = shutter, B = close
+            when (b) {
+                Btn.A -> { phase = Phase.LISTENING; recorder.start(); beep() } // talk while holding to ask about it
+                Btn.B -> { phase = Phase.IDLE; screen = if (backScreen == Screen.VIEWFINDER) Screen.HOME else backScreen }
+                else -> {}
+            }
+            return
+        }
+        if (b == Btn.B) { backScreen = screen; phase = Phase.IDLE; text = ""; screen = Screen.VIEWFINDER; return }
         if (b == Btn.Y && target.isEmpty()) {
             showError("NO TARGET LANGUAGE", "Hold X while they speak first, or pick their language in the menu (SELECT).")
             return
@@ -208,7 +218,6 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
             return
         }
         when (b) {
-            Btn.B -> { backScreen = screen; screen = Screen.VIEWFINDER }
             Btn.A -> { screen = Screen.ANSWER; title = "LISTENING"; text = ""; thumb = null }
             Btn.X -> { screen = Screen.TRANSLATE; srcLabel = "LISTENING TO THEM…"; srcText = ""; dstLabel = ""; text = "" }
             Btn.Y -> { screen = Screen.ANSWER; thumb = null; text = ""
@@ -224,6 +233,17 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
         val heldMs = System.currentTimeMillis() - (held.remove(b) ?: System.currentTimeMillis())
         if (screen == Screen.SETUP) return
         if (screen == Screen.MENU) { menuKey(b); return }
+        if (screen == Screen.VIEWFINDER) {
+            if (b != Btn.A || phase != Phase.LISTENING) return
+            val wav = recorder.stop(tmp("look.wav"))
+            phase = Phase.THINKING
+            beep(ToneGenerator.TONE_PROP_ACK)
+            snap { jpg ->
+                if (jpg == null) { showError("CAMERA", "Could not take a photo. Press B to try again."); return@snap }
+                launchJob { look(jpg, if (heldMs > 700) wav else null) }
+            }
+            return
+        }
         when (b) {
             Btn.A, Btn.X, Btn.Y -> {
                 if (phase != Phase.LISTENING) return
@@ -231,14 +251,7 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
                 if (wav == null) { phase = Phase.IDLE; text = "(too short - hold the button while speaking)"; return }
                 when (b) { Btn.A -> launchJob { talk(wav) }; Btn.X -> launchJob { listen(wav) }; else -> launchJob { reply(wav) } }
             }
-            Btn.B -> {
-                if (screen != Screen.VIEWFINDER) return
-                val wav = recorder.stop(tmp("look.wav"))
-                snap { jpg ->
-                    if (jpg == null) { showError("CAMERA", "Could not take a photo."); return@snap }
-                    launchJob { look(jpg, if (heldMs > 700) wav else null) }
-                }
-            }
+            Btn.B -> {}
             Btn.START -> when {
                 screen == Screen.MAP -> screen = Screen.HOME
                 mapsOn -> screen = Screen.MAP
@@ -349,7 +362,7 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
     override fun findPlaces(query: String): String {
         if (!mapsOn) return "Maps are switched off."
         val f = locator.fresh() ?: return "No GPS fix yet; ask the user to step outside with a view of the sky."
-        val pack = maps.packAt(f.latitude, f.longitude) ?: return "No offline map is installed for this area."
+        val pack = maps.packAt(f.latitude, f.longitude) ?: return "No offline map is installed for this area. On Wi-Fi, add one with SELECT, then ADD A MAP."
         val hits = pack.search(query, f.latitude, f.longitude)
         if (hits.isEmpty()) return "Nothing matching '$query' on the map near here."
         places = hits; placeIdx = 0
@@ -359,7 +372,7 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
     override fun navigateTo(query: String): String {
         if (!mapsOn) return "Maps are switched off."
         val f = locator.fresh() ?: return "No GPS fix yet; ask the user to step outside with a view of the sky."
-        val pack = maps.packAt(f.latitude, f.longitude) ?: return "No offline map is installed for this area."
+        val pack = maps.packAt(f.latitude, f.longitude) ?: return "No offline map is installed for this area. On Wi-Fi, add one with SELECT, then ADD A MAP."
         val dest = pack.search(query, f.latitude, f.longitude, 1).firstOrNull()
             ?: return "Nothing matching '$query' on the map near here."
         val r = pack.route(f.latitude, f.longitude, dest)
@@ -436,17 +449,11 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
                 if (it == Btn.A) speaker.openVoiceSettings()
             },
             MenuItem("MAPS INSTALLED: ${maps.packs.joinToString(" ") { p -> p.name }.ifEmpty { "NONE" }}") {},
-            MenuItem("DOWNLOAD A MAP (NEEDS INTERNET)") {
-                if (it == Btn.A) dialog = DexDialog("Download map", "country or region, e.g. nepal") { r -> downloadMap(r) }
+            MenuItem("ADD A MAP (ON WI-FI)") {
+                if (it == Btn.A) dialog = DexDialog("Add a map", "town or area - empty = where I am") { q -> addMap(q) }
             },
-            MenuItem("IMPORT A MAP FILE (.ZIP)") { if (it == Btn.A) events.tryEmit(UiEvent.PICK_MAP) },
             MenuItem("REMOVE A MAP") {
                 if (it == Btn.A) dialog = DexDialog("Remove map", "map name") { n -> text = maps.remove(n); mapsVersion++ }
-            },
-            MenuItem("MAP SOURCE: ${if (mapUrl == DEFAULT_MAP_URL) "GITHUB" else "CUSTOM"}") {
-                if (it == Btn.A) dialog = DexDialog("Map pack URL ({region} = name)", "https://…", mapUrl) { u ->
-                    mapUrl = u.ifBlank { DEFAULT_MAP_URL }; save()
-                }
             },
             MenuItem(if (nav != null) "STOP NAVIGATION" else "NO ACTIVE ROUTE") { if (it == Btn.A) stopNavigation() },
             MenuItem("BRAIN: GEMMA 4 ${models.selected.label} ($engineMode)  A: CHANGE") {
@@ -467,23 +474,34 @@ class DexViewModel(app: Application) : AndroidViewModel(app), DexActions {
         mapsVersion++
     }
 
-    fun downloadMap(region: String) = viewModelScope.launch {
-        showError("MAPS", "Downloading the map of $region…", Phase.THINKING)
-        val msg = withContext(Dispatchers.IO) {
-            runCatching { maps.download(mapUrl, region) { text = "Downloading the map of $region… ${it / 1_000_000} MB" } }
-                .getOrElse { "Map download failed: ${it.message}" }
-        }
-        phase = Phase.IDLE; text = msg; mapsVersion++
-    }
+    private var buildingMap = false
 
-    fun importMap(uri: Uri) = viewModelScope.launch {
-        showError("MAPS", "Importing map…", Phase.THINKING)
-        val name = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "map"
-        val msg = withContext(Dispatchers.IO) {
-            runCatching { ctx.contentResolver.openInputStream(uri)!!.use { maps.installZip(name, it) } }
-                .getOrElse { "Import failed: ${it.message}" }
+    /** The one way to add a map: look the place up and build its map from OpenStreetMap, on this phone. */
+    fun addMap(query: String) {
+        if (buildingMap) return
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+            showError("NO INTERNET", "Connect to Wi-Fi, then add the map again. After that it works offline.", Phase.IDLE)
+            return
         }
-        phase = Phase.IDLE; text = msg; mapsVersion++
+        buildingMap = true
+        showError("ADDING MAP", "Finding ${query.trim().ifEmpty { "where you are" }}…", Phase.THINKING)
+        viewModelScope.launch {
+            val msg = withContext(Dispatchers.IO) {
+                runCatching {
+                    val here = locator.fix.value?.let { it.latitude to it.longitude }
+                    val b = MapBuilder(maps.root)
+                    val area = b.locate(query, here)
+                    text = "Map of ${area.name}\n(about ${(2 * MapBuilder.MAX_HALF_KM).toInt()} km across at most)\n\nStarting…"
+                    val dir = b.build(area) { st -> text = "Map of ${area.name}\n\n$st\n\nStay on Wi-Fi and keep the app open." }
+                    maps.install(dir, area.name)
+                }.getOrElse { "Couldn't add the map: ${it.message}" }
+            }
+            buildingMap = false
+            phase = Phase.IDLE; title = "MAPS"; text = msg; mapsVersion++
+            beep(ToneGenerator.TONE_PROP_ACK)
+        }
     }
 
     override fun onCleared() {

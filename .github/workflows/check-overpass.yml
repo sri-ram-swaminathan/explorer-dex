@@ -1,0 +1,13 @@
+name: Check map download
+on:
+  push:
+    paths: ["app/src/main/java/com/sri/explorerdex/maps/**", "tools/mapbuild/check_overpass.py"]
+  workflow_dispatch:
+    inputs:
+      place: { description: "Place to test", default: "Vaduz" }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/mapbuild/check_overpass.py "${{ github.event.inputs.place || 'Vaduz' }}"

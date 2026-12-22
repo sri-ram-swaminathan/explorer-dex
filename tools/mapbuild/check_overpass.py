@@ -1,0 +1,37 @@
+"""Live check of the queries the app's MapBuilder sends (Nominatim + Overpass). Run in CI."""
+import json, math, sys, urllib.parse, urllib.request
+
+UA = {"User-Agent": "ExplorerDex/1.0 (offline travel guide)"}
+KEYS = "place|amenity|tourism|shop|healthcare|emergency|railway|public_transport|aeroway|natural|historic|leisure|mountain_pass|man_made"
+
+def get(url, data=None):
+    req = urllib.request.Request(url, data=data, headers=UA)
+    with urllib.request.urlopen(req, timeout=600) as r:
+        return r.read()
+
+q = sys.argv[1] if len(sys.argv) > 1 else "Vaduz"
+hit = json.loads(get("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=" + urllib.parse.quote(q)))[0]
+la, lo = float(hit["lat"]), float(hit["lon"])
+s, n, w, e = map(float, hit["boundingbox"])
+half = min(12.0, max(5.0, max((n - s) / 2 * 111, (e - w) / 2 * 111 * math.cos(math.radians(la)))))
+dla, dlo = half / 111, half / (111 * max(0.2, math.cos(math.radians(la))))
+bb = f"{la-dla},{lo-dlo},{la+dla},{lo+dlo}"
+print("place:", hit.get("name"), "half km:", round(half, 1), "bbox:", bb)
+
+roads_q = (f'[out:json][timeout:600][maxsize:1000000000];(way[highway]({bb});'
+           f'way[waterway~"^(river|stream|canal)$"]({bb}););out tags geom qt;')
+pois_q = f'[out:json][timeout:600];nwr[name][~"^({KEYS})$"~"."]({bb});out tags center qt;'
+url = "https://overpass-api.de/api/interpreter"
+roads = json.loads(get(url, ("data=" + urllib.parse.quote(roads_q)).encode()))
+pois = json.loads(get(url, ("data=" + urllib.parse.quote(pois_q)).encode()))
+ways = roads["elements"]
+assert ways, "no roads"
+ok = sum(1 for x in ways if len(x.get("nodes", [])) == len(x.get("geometry", [])) and "tags" in x)
+print(f"roads: {len(ways)} ways, {ok} with matching nodes+geometry, {len(json.dumps(roads))/1e6:.1f} MB")
+assert ok / len(ways) > 0.99, "ways missing nodes or geometry"
+pe = pois["elements"]
+withpos = sum(1 for x in pe if ("lat" in x or "center" in x) and "name" in x.get("tags", {}))
+print(f"places: {len(pe)}, {withpos} with name+position; e.g.", [x["tags"]["name"] for x in pe[:5]])
+assert withpos > 20, "too few places"
+assert "runtime error" not in json.dumps(roads.get("remark", "")), roads.get("remark")
+print("OK")
