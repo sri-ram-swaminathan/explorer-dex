@@ -30,6 +30,7 @@ class MapBuilder(private val work: File) {
         private val OVERPASS = listOf(
             "https://overpass-api.de/api/interpreter",
             "https://overpass.private.coffee/api/interpreter",
+            "https://overpass.kumi.systems/api/interpreter",
             "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
         )
         private val ROAD_CLASS = mapOf(
@@ -85,12 +86,12 @@ class MapBuilder(private val work: File) {
         val roadsJson = File(out, "roads.json")
         val poisJson = File(out, "pois.json")
         status("Downloading roads and paths…")
-        overpass("[out:json][timeout:600][maxsize:1000000000];" +
+        overpass("[out:json][timeout:180][maxsize:268435456];" +
             "(way[highway]($bb);way[waterway~\"^(river|stream|canal)$\"]($bb););out geom qt;", roadsJson) {
             status("Downloading roads and paths… ${it / 1_000_000} MB")
         }
         status("Downloading places…")
-        overpass("[out:json][timeout:600];nwr[name][~\"^(${POI_KEYS.joinToString("|")})$\"~\".\"]($bb);out tags center qt;", poisJson) {
+        overpass("[out:json][timeout:120];nwr[name][~\"^(${POI_KEYS.joinToString("|")})$\"~\".\"]($bb);out tags center qt;", poisJson) {
             status("Downloading places… ${it / 1_000_000} MB")
         }
 

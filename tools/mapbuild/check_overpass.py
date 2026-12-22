@@ -18,17 +18,20 @@ dla, dlo = half / 111, half / (111 * max(0.2, math.cos(math.radians(la))))
 bb = f"{la-dla},{lo-dlo},{la+dla},{lo+dlo}"
 print("place:", hit.get("name"), "half km:", round(half, 1), "bbox:", bb)
 
-roads_q = (f'[out:json][timeout:600][maxsize:1000000000];(way[highway]({bb});'
+roads_q = (f'[out:json][timeout:180][maxsize:268435456];(way[highway]({bb});'
            f'way[waterway~"^(river|stream|canal)$"]({bb}););out geom qt;')
-pois_q = f'[out:json][timeout:600];nwr[name][~"^({KEYS})$"~"."]({bb});out tags center qt;'
+pois_q = f'[out:json][timeout:120];nwr[name][~"^({KEYS})$"~"."]({bb});out tags center qt;'
 SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+           "https://overpass.kumi.systems/api/interpreter",
            "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
 
 def overpass(query):  # same server order as the app
     for attempt in range(2):
         for url in SERVERS:
             try:
-                out = json.loads(get(url, ("data=" + urllib.parse.quote(query)).encode()))
+                raw = get(url, ("data=" + urllib.parse.quote(query)).encode())
+                if not raw.startswith(b"{"): raise ValueError("not JSON: " + raw[:150].decode(errors="replace"))
+                out = json.loads(raw)
                 print("  served by", url)
                 return out
             except Exception as ex:
