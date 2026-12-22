@@ -30,7 +30,7 @@ def overpass(query):  # same server order as the app
         for url in SERVERS:
             try:
                 raw = get(url, ("data=" + urllib.parse.quote(query)).encode())
-                if not raw.startswith(b"{"): raise ValueError("not JSON: " + raw[:150].decode(errors="replace"))
+                if not raw.startswith(b"{"): raise ValueError("not JSON: " + raw[-400:].decode(errors="replace"))
                 out = json.loads(raw)
                 print("  served by", url)
                 return out
